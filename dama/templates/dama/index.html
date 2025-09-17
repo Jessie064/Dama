@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Filipino Checkers (Dama)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      height: 100vh;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+    h1 {
+      margin-bottom: 10px;
+    }
+    #turn-indicator {
+      font-size: 18px;
+      margin-bottom: 10px;
+      font-weight: bold;
+    }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 60px);
+      grid-template-rows: repeat(8, 60px);
+      border: 3px solid black;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    }
+    .cell {
+      width: 60px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .light { background: #eee; }
+    .dark { background: #b58863; }
+    .piece {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: box-shadow 0.3s ease;
+    }
+    .red { background: red; }
+    .black { background: black; }
+    .selected {
+      outline: 3px solid yellow;
+    }
+    .dama {
+      border: 3px solid gold;
+      box-shadow: 0 0 10px gold;
+    }
+    /* Glow effect */
+    .glow {
+      box-shadow: 0 0 15px 5px rgba(255, 255, 0, 0.8);
+    }
+  </style>
+</head>
+<body>
+  <h1>Filipino Checkers (Dama)</h1>
+  <div id="turn-indicator">Turn: Black</div>
+  <div id="board"></div>
+
+  <script>
+    const board = document.getElementById("board");
+    const turnIndicator = document.getElementById("turn-indicator");
+
+    let selectedPiece = null;
+    let currentTurn = "black"; // black starts
+    let mustContinueCapture = false;
+
+    function createBoard() {
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          cell.dataset.row = row;
+          cell.dataset.col = col;
+
+          if ((row + col) % 2 === 0) {
+            cell.classList.add("light");
+          } else {
+            cell.classList.add("dark");
+
+            if (row < 3) {
+              const piece = document.createElement("div");
+              piece.classList.add("piece", "red");
+              cell.appendChild(piece);
+            } else if (row > 4) {
+              const piece = document.createElement("div");
+              piece.classList.add("piece", "black");
+              cell.appendChild(piece);
+            }
+          }
+
+          board.appendChild(cell);
+        }
+      }
+      updateGlow();
+    }
+
+    function getCell(row, col) {
+      return document.querySelector(`.cell[data-row='${row}'][data-col='${col}']`);
+    }
+
+    function handleClick(e) {
+      const cell = e.target.closest(".cell");
+      if (!cell) return;
+
+      const piece = cell.querySelector(".piece");
+
+      // selecting piece
+      if (piece && piece.classList.contains(currentTurn) && (!mustContinueCapture || piece === selectedPiece)) {
+        if (selectedPiece) selectedPiece.classList.remove("selected");
+        piece.classList.add("selected");
+        selectedPiece = piece;
+      } 
+      // moving piece
+      else if (selectedPiece && cell.classList.contains("dark") && !piece) {
+        const fromRow = parseInt(selectedPiece.parentElement.dataset.row);
+        const fromCol = parseInt(selectedPiece.parentElement.dataset.col);
+        const toRow = parseInt(cell.dataset.row);
+        const toCol = parseInt(cell.dataset.col);
+
+        const rowDiff = toRow - fromRow;
+        const colDiff = toCol - fromCol;
+
+        let isDama = selectedPiece.classList.contains("dama");
+        let direction = selectedPiece.classList.contains("black") ? -1 : 1;
+
+        const anyCaptureAvailable = playerHasCapture(currentTurn);
+
+        // Normal move only allowed if no capture exists
+        if (!mustContinueCapture && !anyCaptureAvailable && Math.abs(rowDiff) === 1 && Math.abs(colDiff) === 1 && (isDama || rowDiff === direction)) {
+          movePiece(selectedPiece, cell);
+          crownIfNeeded(selectedPiece, toRow);
+          switchTurn();
+        } 
+        // Capturing move
+        else if (Math.abs(rowDiff) === 2 && Math.abs(colDiff) === 2) {
+          const jumpedRow = fromRow + rowDiff / 2;
+          const jumpedCol = fromCol + colDiff / 2;
+          const jumpedCell = getCell(jumpedRow, jumpedCol);
+          const jumpedPiece = jumpedCell.querySelector(".piece");
+
+          if (jumpedPiece && !jumpedPiece.classList.contains(currentTurn)) {
+            jumpedCell.removeChild(jumpedPiece);
+            movePiece(selectedPiece, cell);
+            crownIfNeeded(selectedPiece, toRow);
+
+            if (hasCapture(selectedPiece)) {
+              mustContinueCapture = true;
+              selectedPiece.classList.add("selected");
+            } else {
+              mustContinueCapture = false;
+              switchTurn();
+            }
+          }
+        }
+      }
+    }
+
+    function movePiece(piece, targetCell) {
+      piece.classList.remove("selected");
+      targetCell.appendChild(piece);
+      selectedPiece = piece;
+    }
+
+    function crownIfNeeded(piece, row) {
+      if (!piece.classList.contains("dama")) {
+        if ((piece.classList.contains("black") && row === 0) || (piece.classList.contains("red") && row === 7)) {
+          piece.classList.add("dama");
+        }
+      }
+    }
+
+    function hasCapture(piece) {
+      const row = parseInt(piece.parentElement.dataset.row);
+      const col = parseInt(piece.parentElement.dataset.col);
+      const directions = piece.classList.contains("dama")
+        ? [[1,1],[1,-1],[-1,1],[-1,-1]]
+        : (piece.classList.contains("black") ? [[-1,1],[-1,-1]] : [[1,1],[1,-1]]);
+
+      for (let [dr, dc] of directions) {
+        const midRow = row + dr;
+        const midCol = col + dc;
+        const targetRow = row + dr*2;
+        const targetCol = col + dc*2;
+
+        const midCell = getCell(midRow, midCol);
+        const targetCell = getCell(targetRow, targetCol);
+
+        if (midCell && targetCell && !targetCell.querySelector(".piece")) {
+          const midPiece = midCell.querySelector(".piece");
+          if (midPiece && !midPiece.classList.contains(currentTurn)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function playerHasCapture(color) {
+      const pieces = document.querySelectorAll(`.piece.${color}`);
+      for (let piece of pieces) {
+        if (hasCapture(piece)) return true;
+      }
+      return false;
+    }
+
+    function switchTurn() {
+      selectedPiece = null;
+      mustContinueCapture = false;
+      currentTurn = currentTurn === "black" ? "red" : "black";
+      turnIndicator.textContent = `Turn: ${currentTurn.charAt(0).toUpperCase() + currentTurn.slice(1)}`;
+      updateGlow();
+    }
+
+    function updateGlow() {
+      document.querySelectorAll(".piece").forEach(piece => {
+        piece.classList.remove("glow");
+      });
+      document.querySelectorAll(`.piece.${currentTurn}`).forEach(piece => {
+        piece.classList.add("glow");
+      });
+    }
+
+    board.addEventListener("click", handleClick);
+    createBoard();
+  </script>
+</body>
+</html>
